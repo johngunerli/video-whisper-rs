@@ -1,8 +1,8 @@
-"""Benchmark: Python (main.py) vs Rust port, against a local mock of the Groq API.
+"""Benchmark: Python (main.py) vs Rust port, against the real Groq API.
 
 Scenarios
-  full     real ffmpeg, mock Groq        -> what a user actually waits for
-  orch     stub ffmpeg (instant), mock   -> the cost of the program itself (startup + orchestration)
+  full     real ffmpeg, real Groq   -> what a user actually waits for
+  orch     stub ffmpeg (instant)    -> startup + orchestration, still including Groq round-trips
 
 Setup (once, from the repo root):
   (cd python && uv sync --group bench)
@@ -10,36 +10,44 @@ Setup (once, from the repo root):
   mkdir -p bin && ln -sf "$(python/.venv/bin/python -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())')" bin/ffmpeg
   (or put any ffmpeg with libass at bin/ffmpeg)
 
+Requires GROQ_API_KEY in the environment or in the repo-root .env. Each run transcribes
+and translates the input video, so the defaults spend real API calls.
+
 Usage: python/.venv/bin/python bench/run.py [--full-runs 7] [--orch-runs 30]
 """
 import argparse
 import json
 import os
-import shutil
 import statistics
 import subprocess
 import sys
 import tempfile
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PY = ROOT / "python" / ".venv" / "bin" / "python"
 RUST_BIN = ROOT / "rust" / "target" / "release" / "video_whisperr"
 INPUT = ROOT / "input_video.mov"
-MOCK_PORT = 8765
-MOCK_URL = f"http://127.0.0.1:{MOCK_PORT}"
+
+
+def load_root_env():
+    """Fill missing variables from the repo-root .env. The runs use a temp cwd, so they cannot find it themselves."""
+    path = ROOT / ".env"
+    if not path.is_file():
+        return
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
 
 
 def base_env(ffmpeg_dir):
     env = dict(os.environ)
-    env.update(
-        GROQ_API_KEY="mock",
-        GROQ_BASE_URL=MOCK_URL,
-        PATH=f"{ffmpeg_dir}{os.pathsep}{env['PATH']}",
-    )
+    env.pop("GROQ_BASE_URL", None)
+    env["PATH"] = f"{ffmpeg_dir}{os.pathsep}{env['PATH']}"
     return env
 
 
@@ -107,36 +115,23 @@ def footprint():
     }
 
 
-def start_mock():
-    p = subprocess.Popen([str(PY), str(ROOT / "bench" / "mock_groq.py"), str(MOCK_PORT)])
-    for _ in range(100):
-        try:
-            urllib.request.urlopen(MOCK_URL + "/", timeout=0.2)
-        except urllib.error.HTTPError:
-            return p  # 404 means it is up
-        except Exception:
-            time.sleep(0.05)
-    p.kill()
-    raise RuntimeError("mock server did not start")
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--full-runs", type=int, default=7)
     ap.add_argument("--orch-runs", type=int, default=30)
     args = ap.parse_args()
 
-    mock = start_mock()
-    try:
-        results = {
-            "machine": {"cpus": os.cpu_count(), "python": sys.version.split()[0]},
-            "input": {"file": INPUT.name, "mb": INPUT.stat().st_size / 1e6},
-            "orch": scenario(ROOT / "bench" / "stub_ffmpeg", args.orch_runs),
-            "full": scenario(ROOT / "bin", args.full_runs),
-            "footprint": footprint(),
-        }
-    finally:
-        mock.terminate()
+    load_root_env()
+    if not os.environ.get("GROQ_API_KEY"):
+        raise SystemExit("GROQ_API_KEY is not set (environment or repo-root .env)")
+
+    results = {
+        "machine": {"cpus": os.cpu_count(), "python": sys.version.split()[0]},
+        "input": {"file": INPUT.name, "mb": INPUT.stat().st_size / 1e6},
+        "orch": scenario(ROOT / "bench" / "stub_ffmpeg", args.orch_runs),
+        "full": scenario(ROOT / "bin", args.full_runs),
+        "footprint": footprint(),
+    }
     out = ROOT / "bench" / "results"
     out.mkdir(exist_ok=True)
     (out / "results.json").write_text(json.dumps(results, indent=2))

@@ -20,8 +20,8 @@ Automatically generates and embeds Turkish subtitles into your videos. Available
 
 1. Clone the repository:
 ```bash
-git clone https://github.com/johngunerli/video_whisperr.git
-cd video_whisperr
+git clone https://github.com/johngunerli/video-whisper-rs.git
+cd video-whisper-rs
 ```
 
 2. Install FFmpeg if you don't have it already:
@@ -64,7 +64,7 @@ Both honor `GROQ_API_KEY` and an optional `GROQ_BASE_URL`. The Rust version also
 
 Measured on a 32-core Linux box with `input_video.mov` (8.2 s, 2412x1370 @ 60 fps, 40 MB). Reproduce with `python/.venv/bin/python bench/run.py` (setup steps are in the docstring of `bench/run.py`).
 
-**Method.** Both versions call a local mock of the Groq API (`bench/mock_groq.py`), so network latency is identical and excluded. The Python run uses 3.13 with `groq` + `python-dotenv`. Times are medians; runs are interleaved, with one discarded warm-up round. Both versions produce byte-identical output (same SRT in, same ffmpeg args).
+**Method.** These numbers were taken with Groq latency excluded, so they measure the programs and ffmpeg, not the API. The harness now calls the real Groq API, so a fresh run includes network time and will not match this table. The Python run uses 3.13 with `groq` + `python-dotenv`. Times are medians; runs are interleaved, with one discarded warm-up round. Both versions produce byte-identical output (same SRT in, same ffmpeg args).
 
 | Metric | Python | Rust | Change |
 |---|---|---|---|
@@ -95,7 +95,7 @@ Measured on a 32-core Linux box with `input_video.mov` (8.2 s, 2412x1370 @ 60 fp
 
 - `python/` - Python implementation (`main.py` CLI, `pyproject.toml`, `uv.lock`)
 - `rust/` - Rust port (`src/main.rs` CLI, `src/pipeline.rs` pipeline + unit tests)
-- `bench/` - Benchmark harness (`run.py`, `mock_groq.py`, `stub_ffmpeg/`)
+- `bench/` - Benchmark harness (`run.py`, `stub_ffmpeg/`). Calls the real Groq API.
 - `.env` - Environment file for storing your Groq API key, shared by both versions (not tracked by git; see `.env.example`)
 - `input_video.mov` - Example input video file
 - `output_with_subtitles.mp4` - Example output video with subtitles
