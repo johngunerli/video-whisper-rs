@@ -1,0 +1,10 @@
+#!/bin/sh
+# Instant fake ffmpeg: writes 1 KiB to the output path (the arg right before the trailing -y).
+# Used to isolate the orchestrator's own cost from the real transcode.
+out=""
+last=""
+for a in "$@"; do
+  if [ "$a" = "-y" ]; then out=$last; fi
+  last=$a
+done
+head -c 1024 /dev/zero > "$out"

@@ -1,0 +1,13 @@
+[project]
+name = "video-whisperr"
+version = "0.1.0"
+description = "Generate and embed Turkish subtitles into a video"
+requires-python = ">=3.9"
+dependencies = [
+    "groq",
+    "python-dotenv",
+]
+
+[dependency-groups]
+# Only needed by ../bench/run.py: supplies an ffmpeg binary with libass.
+bench = ["imageio-ffmpeg"]

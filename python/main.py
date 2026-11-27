@@ -1,9 +1,11 @@
+import argparse
 import os
 import subprocess
-import gradio as gr
+import tempfile
 from datetime import timedelta
-from groq import Groq
+
 from dotenv import load_dotenv
+from groq import Groq
 
 load_dotenv()
 
@@ -23,7 +25,6 @@ def format_timestamp(seconds):
 
 
 def generate_subtitles(audio_file, srt_file):
-    client = Groq()
     with open(audio_file, "rb") as file:
         transcription = client.audio.transcriptions.create(
             file=(audio_file, file.read()),
@@ -74,27 +75,30 @@ def embed_subtitles(video_file, srt_file, output_video):
     return output_video
 
 
-def process_video(video_file):
-    # Ensure we get a file path, whether video_file is a file object or a string
-    input_video_path = video_file if isinstance(video_file, str) else video_file.name
-    output_video = "output_with_subtitles.mp4"
-    audio_file = "extracted_audio.m4a"
-    srt_file = "subtitles.srt"
+def process_video(input_video_path, output_video="output_with_subtitles.mp4"):
+    with tempfile.TemporaryDirectory() as tmp:
+        audio_file = os.path.join(tmp, "extracted_audio.m4a")
+        srt_file = os.path.join(tmp, "subtitles.srt")
 
-    extract_audio(input_video_path, audio_file)
-    generate_subtitles(audio_file, srt_file)
-    final_video = embed_subtitles(input_video_path, srt_file, output_video)
-
-    os.remove(audio_file)
-    os.remove(srt_file)
-
-    return final_video
+        extract_audio(input_video_path, audio_file)
+        generate_subtitles(audio_file, srt_file)
+        return embed_subtitles(input_video_path, srt_file, output_video)
 
 
-gr.Interface(
-    fn=process_video,
-    inputs=gr.Video(),
-    outputs=gr.Video(),
-    title="Video Subtitle Translator",
-    description="Upload a video file, and it will generate and embed Turkish subtitles.",
-).launch()
+def main():
+    parser = argparse.ArgumentParser(
+        description="Generate and embed Turkish subtitles into a video."
+    )
+    parser.add_argument("input", help="path to the input video")
+    parser.add_argument(
+        "-o",
+        "--output",
+        default="output_with_subtitles.mp4",
+        help="path for the output video (default: %(default)s)",
+    )
+    args = parser.parse_args()
+    print(process_video(args.input, args.output))
+
+
+if __name__ == "__main__":
+    main()

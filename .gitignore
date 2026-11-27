@@ -1,1 +1,6 @@
 .env
+.venv/
+bin/
+rust/target/
+bench/results/
+__pycache__/
